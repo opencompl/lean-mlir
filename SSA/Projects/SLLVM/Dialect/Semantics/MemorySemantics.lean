@@ -73,7 +73,10 @@ def store (p : SLLVM.Ptr) (x : LLVM.IntW w) : MemorySSAM Unit := do
   let x ← x.getOrUB
   let block ← getLiveBlockOrUB p
   throwUBIf <| p.offsetInBits + w > block.lengthInBits
-  let bytes := block.bytes ||| (x.zeroExtend _ >>> p.offsetInBits)
+  -- Replace bits `[p.offsetInBits, p.offsetInBits + w)` of the block by `x`: clear them, then
+  -- or in `x` shifted left to its offset, the bits that `load` reads back with `extractLsb'`.
+  let mask : BitVec (8 * block.length) := (BitVec.allOnes w).zeroExtend _ <<< p.offsetInBits
+  let bytes := (block.bytes &&& ~~~mask) ||| (x.zeroExtend _ <<< p.offsetInBits)
   modifyThe MemoryState fun m => { m with
     mem := m.mem.insert p.id (.live { block with bytes })
   }
